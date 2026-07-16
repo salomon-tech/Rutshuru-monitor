@@ -1,0 +1,139 @@
+{% extends "supervision/base.html" %}
+{% block title %}{{ site.nom }} - Détail{% endblock %}
+{% block content %}
+<h1>{{ site.nom }} <small class="text-muted">({{ site.localisation }})</small></h1>
+
+<div class="row my-4">
+    <!-- Jauge tension -->
+    <div class="col-md-4">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">Tension batterie</div>
+            <div class="card-body">
+                {% with m=derniere_mesure %}
+                    <h3 class="card-title">
+                        {{ m.tension_batterie|default:"-" }} V
+                    </h3>
+                    {% if m %}
+                    <div class="progress mb-2" style="height: 25px;">
+                        <div class="progress-bar {% if m.tension_batterie < 48 %}bg-danger{% elif m.tension_batterie < 50 %}bg-warning{% else %}bg-success{% endif %}"
+                             role="progressbar"
+                             style="width: {{ pourcentage_batterie }}%">
+                            {{ pourcentage_batterie }}%
+                        </div>
+                    </div>
+                    <small class="text-muted">Min : 46V, Max : 54.4V</small>
+                    {% endif %}
+                {% endwith %}
+            </div>
+        </div>
+    </div>
+    <!-- Autres indicateurs -->
+    <div class="col-md-4">
+        <div class="card shadow-sm">
+            <div class="card-header bg-info text-white">Température</div>
+            <div class="card-body">
+                <h3>{{ derniere_mesure.temperature|default:"-" }} °C</h3>
+                {% if derniere_mesure and derniere_mesure.temperature > 45 %}
+                    <span class="badge bg-danger">Surchauffe !</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card shadow-sm">
+            <div class="card-header {% if derniere_mesure and derniere_mesure.porte_ouverte %}bg-danger{% else %}bg-success{% endif %} text-white">
+                Porte armoire
+            </div>
+            <div class="card-body">
+                {% if derniere_mesure %}
+                    {% if derniere_mesure.porte_ouverte %}
+                        <h3 class="text-danger">🔴 OUVERTE</h3>
+                    {% else %}
+                        <h3 class="text-success">✅ FERMÉE</h3>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Graphique historique -->
+<div class="card shadow-sm mb-4">
+    <div class="card-header">Historique de tension (24 heures)</div>
+    <div class="card-body">
+        <canvas id="tensionChart" width="400" height="200"></canvas>
+    </div>
+</div>
+
+<!-- Alertes en cours -->
+<h3 class="mb-3">Alertes non acquittées</h3>
+{% if alertes %}
+    <ul class="list-group mb-4">
+    {% for alerte in alertes %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+            <span>
+                <strong>{{ alerte.date_heure|date:"d/m H:i" }}</strong> – {{ alerte.type_alerte }} : {{ alerte.message }}
+            </span>
+            <button class="btn btn-sm btn-outline-success acquitter-btn" data-id="{{ alerte.id }}">✔ Acquitter</button>
+        </li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p class="text-muted">Aucune alerte active.</p>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+    // Graphique de tension
+    fetch("{% url 'historique_json' site.id %}")
+        .then(response => response.json())
+        .then(data => {
+            const ctx = document.getElementById('tensionChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.map(d => d.date),
+                    datasets: [{
+                        label: 'Tension (V)',
+                        data: data.map(d => d.tension),
+                        borderColor: '#0d6efd',
+                        backgroundColor: 'rgba(13,110,253,0.1)',
+                        fill: true,
+                        tension: 0.2,
+                    }]
+                },
+                options: {
+                    scales: {
+                        y: {
+                            min: 44,
+                            max: 56,
+                            ticks: { stepSize: 1 }
+                        }
+                    }
+                }
+            });
+        });
+
+    // Acquittement AJAX
+    document.querySelectorAll('.acquitter-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            let id = this.dataset.id;
+            let csrfToken = '{{ csrf_token }}';
+            fetch(`/alerte/${id}/acquitter/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken },
+            })
+            .then(() => {
+                this.closest('li').remove();
+                if (document.querySelectorAll('.acquitter-btn').length === 0) {
+                    location.reload();
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

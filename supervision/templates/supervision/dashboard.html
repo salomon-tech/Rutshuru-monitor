@@ -1,0 +1,60 @@
+{% extends "supervision/base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1 class="mb-4">Sites surveillés</h1>
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-dark">
+            <tr>
+                <th>Site</th>
+                <th>Tension</th>
+                <th>Température</th>
+                <th>Porte</th>
+                <th>Mazout</th>
+                <th>IPsec</th>
+                <th>Dernière mise à jour</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for site in sites %}
+            {% with m=site.derniere_mesure %}
+            <tr class="{% if m and m.tension_batterie < 48 %}table-danger{% elif m and m.porte_ouverte %}table-warning{% endif %}">
+                <td><strong>{{ site.nom }}</strong></td>
+                <td>
+                    {% if m %}
+                        {{ m.tension_batterie }} V
+                        {% if m.tension_batterie < 48 %}<span class="badge bg-danger ms-1">Faible</span>{% endif %}
+                    {% else %}
+                        <span class="text-muted">-</span>
+                    {% endif %}
+                </td>
+                <td>{{ m.temperature|default:"-" }} °C</td>
+                <td>
+                    {% if m %}
+                        {% if m.porte_ouverte %}
+                            <span class="text-danger fw-bold">🔴 OUVERTE</span>
+                        {% else %}
+                            <span class="text-success">✅ Fermée</span>
+                        {% endif %}
+                    {% endif %}
+                </td>
+                <td>{% if m %}{{ m.niveau_mazout }}{% else %}-{% endif %}%</td>
+                <td>
+                    {% if m %}
+                        <span class="{% if m.statut_ipsec == 'OK' %}status-ok{% else %}status-critical{% endif %}">
+                            {{ m.statut_ipsec }}
+                        </span>
+                    {% endif %}
+                </td>
+                <td>{{ m.date_heure|date:"d/m/Y H:i"|default:"-" }}</td>
+                <td><a href="{% url 'detail_site' site.id %}" class="btn btn-sm btn-primary">Détails</a></td>
+            </tr>
+            {% endwith %}
+        {% empty %}
+            <tr><td colspan="8" class="text-center">Aucun site enregistré.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
